@@ -1,7 +1,10 @@
 import React, { useState } from 'react';
-import { Lock, KeyRound, Eye, EyeOff, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Lock, User, KeyRound, Eye, EyeOff, ShieldCheck, ArrowRight, AlertTriangle } from 'lucide-react';
 
-export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
+const ALLOWED_USERNAMES = ['ajanscelal26', 'ajansercan26'];
+
+export default function LoginLockScreen({ onLoginSuccess, userPasswords = {} }) {
+  const [usernameInput, setUsernameInput] = useState('');
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -10,15 +13,34 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
   const handleLogin = (e) => {
     e.preventDefault();
     setErrorMsg('');
+
+    const cleanUsername = usernameInput.trim().toLowerCase();
+
+    // 1. Strict Whitelist Check
+    if (!ALLOWED_USERNAMES.includes(cleanUsername)) {
+      setErrorMsg('⚠️ Yetkisiz Kullanıcı! Bu sisteme sadece yetkili ajans yöneticileri giriş yapabilir.');
+      return;
+    }
+
     setIsSubmitting(true);
 
     setTimeout(() => {
-      const activePassword = currentPassword || localStorage.getItem('socialart_admin_password') || '1234';
-      if (passwordInput === activePassword) {
+      // 2. Fetch specific user password from props or localStorage (fallback '1234')
+      const storedLocal = localStorage.getItem(`socialart_pass_${cleanUsername}`);
+      const validPassword = userPasswords[cleanUsername] || storedLocal || '1234';
+
+      if (passwordInput === validPassword) {
+        const userObj = {
+          username: cleanUsername,
+          displayName: cleanUsername === 'ajanscelal26' ? 'Celal Bey' : 'Ercan Bey'
+        };
+
         sessionStorage.setItem('socialart_is_authenticated', 'true');
-        onLoginSuccess();
+        sessionStorage.setItem('socialart_auth_user', JSON.stringify(userObj));
+        
+        onLoginSuccess(userObj);
       } else {
-        setErrorMsg('Girdiğiniz şifre hatalı. Lütfen tekrar deneyiniz.');
+        setErrorMsg('❌ Girdiğiniz şifre hatalı. Lütfen tekrar deneyiniz.');
         setIsSubmitting(false);
       }
     }, 300);
@@ -55,8 +77,8 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
 
       <div style={{
         width: '100%',
-        maxWidth: '420px',
-        background: 'rgba(15, 23, 42, 0.75)',
+        maxWidth: '430px',
+        background: 'rgba(15, 23, 42, 0.8)',
         backdropFilter: 'blur(24px)',
         border: '1px solid rgba(255, 255, 255, 0.12)',
         borderRadius: '24px',
@@ -103,9 +125,43 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
 
         {/* Form */}
         <form onSubmit={handleLogin}>
+          {/* Username Input */}
           <div style={{ marginBottom: '1.25rem' }}>
             <label style={{ display: 'block', color: 'var(--text-secondary, #cbd5e1)', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.5rem' }}>
-              Yönetici Giriş Şifresi
+              Kullanıcı Adı
+            </label>
+
+            <div style={{ position: 'relative' }}>
+              <div style={{ position: 'absolute', left: '14px', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }}>
+                <User size={18} />
+              </div>
+
+              <input 
+                type="text" 
+                required
+                autoFocus
+                placeholder="Örn: ajanscelal26" 
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                style={{
+                  width: '100%',
+                  padding: '0.85rem 1rem 0.85rem 2.6rem',
+                  background: 'rgba(15, 23, 42, 0.6)',
+                  border: '1px solid rgba(255, 255, 255, 0.15)',
+                  borderRadius: '14px',
+                  color: '#fff',
+                  fontSize: '0.95rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Password Input */}
+          <div style={{ marginBottom: '1.25rem' }}>
+            <label style={{ display: 'block', color: 'var(--text-secondary, #cbd5e1)', fontSize: '0.82rem', fontWeight: 600, marginBottom: '0.5rem' }}>
+              Giriş Şifresi
             </label>
 
             <div style={{ position: 'relative' }}>
@@ -116,7 +172,6 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
               <input 
                 type={showPassword ? "text" : "password"} 
                 required
-                autoFocus
                 placeholder="Şifrenizi giriniz..." 
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
@@ -129,7 +184,6 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
                   color: '#fff',
                   fontSize: '0.95rem',
                   outline: 'none',
-                  transition: 'all 0.2s ease',
                   boxSizing: 'border-box'
                 }}
               />
@@ -165,16 +219,19 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
               borderRadius: '12px',
               fontSize: '0.83rem',
               marginBottom: '1.25rem',
-              textAlign: 'center',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
               fontWeight: 500
             }}>
-              {errorMsg}
+              <AlertTriangle size={16} style={{ flexShrink: 0 }} />
+              <span>{errorMsg}</span>
             </div>
           )}
 
           <button 
             type="submit" 
-            disabled={isSubmitting || !passwordInput}
+            disabled={isSubmitting || !usernameInput || !passwordInput}
             style={{
               width: '100%',
               padding: '0.9rem',
@@ -184,8 +241,8 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
               color: '#fff',
               fontWeight: 700,
               fontSize: '0.95rem',
-              cursor: (isSubmitting || !passwordInput) ? 'not-allowed' : 'pointer',
-              opacity: (isSubmitting || !passwordInput) ? 0.6 : 1,
+              cursor: (isSubmitting || !usernameInput || !passwordInput) ? 'not-allowed' : 'pointer',
+              opacity: (isSubmitting || !usernameInput || !passwordInput) ? 0.6 : 1,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
@@ -201,7 +258,7 @@ export default function LoginLockScreen({ onLoginSuccess, currentPassword }) {
 
         <div style={{ marginTop: '1.5rem', textAlign: 'center', fontSize: '0.75rem', color: '#64748b', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
           <ShieldCheck size={14} style={{ color: '#10b981' }} />
-          <span>Şifre korumalı 256-bit SSL güvenlikli oturum</span>
+          <span>Kapalı Devre Özel Yönetici Erişimi</span>
         </div>
       </div>
     </div>

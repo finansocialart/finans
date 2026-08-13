@@ -97,9 +97,17 @@ export default function App() {
   const [creditCards, setCreditCards] = useState([]);
   const [cashJournal, setCashJournal] = useState([]);
 
-  // Auth & Security States
+  // Auth & Security States (Only ajanscelal26 & ajansercan26 allowed)
   const [isAuthenticated, setIsAuthenticated] = useState(() => sessionStorage.getItem('socialart_is_authenticated') === 'true');
-  const [adminPassword, setAdminPassword] = useState(() => localStorage.getItem('socialart_admin_password') || '1234');
+  const [authUser, setAuthUser] = useState(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem('socialart_auth_user') || 'null');
+    } catch(e) { return null; }
+  });
+  const [userPasswords, setUserPasswords] = useState(() => ({
+    ajanscelal26: localStorage.getItem('socialart_pass_ajanscelal26') || '1234',
+    ajansercan26: localStorage.getItem('socialart_pass_ajansercan26') || '1234'
+  }));
   const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
 
   // UI States
@@ -174,16 +182,25 @@ export default function App() {
       if (journalError) throw journalError;
       setCashJournal(journalData || []);
 
-      // 9. Fetch app settings (admin_password)
+      // 9. Fetch app settings (user passwords)
       try {
         const { data: settingsData } = await supabase
           .from('app_settings')
           .select('*')
-          .eq('setting_key', 'admin_password')
-          .maybeSingle();
-        if (settingsData && settingsData.setting_value) {
-          setAdminPassword(settingsData.setting_value);
-          localStorage.setItem('socialart_admin_password', settingsData.setting_value);
+          .in('setting_key', ['pass_ajanscelal26', 'pass_ajansercan26']);
+        if (settingsData && settingsData.length > 0) {
+          const fetchedPasses = {};
+          settingsData.forEach(item => {
+            if (item.setting_key === 'pass_ajanscelal26') {
+              fetchedPasses.ajanscelal26 = item.setting_value;
+              localStorage.setItem('socialart_pass_ajanscelal26', item.setting_value);
+            }
+            if (item.setting_key === 'pass_ajansercan26') {
+              fetchedPasses.ajansercan26 = item.setting_value;
+              localStorage.setItem('socialart_pass_ajansercan26', item.setting_value);
+            }
+          });
+          setUserPasswords(prev => ({ ...prev, ...fetchedPasses }));
         }
       } catch (e) {}
 
@@ -231,13 +248,15 @@ export default function App() {
   };
 
   // Auth & Password Mutators
-  const handleUpdateAdminPassword = async (newPassword) => {
-    setAdminPassword(newPassword);
-    localStorage.setItem('socialart_admin_password', newPassword);
+  const handleUpdateAdminPassword = async (newPassword, targetUsername) => {
+    const userToUpdate = targetUsername || authUser?.username || 'ajanscelal26';
+    
+    setUserPasswords(prev => ({ ...prev, [userToUpdate]: newPassword }));
+    localStorage.setItem(`socialart_pass_${userToUpdate}`, newPassword);
 
     try {
       await supabase.from('app_settings').upsert({
-        setting_key: 'admin_password',
+        setting_key: `pass_${userToUpdate}`,
         setting_value: newPassword,
         updated_at: new Date().toISOString()
       }, { onConflict: 'setting_key' });
@@ -245,12 +264,14 @@ export default function App() {
       console.error("Supabase setting update error:", e);
     }
 
-    logActivity('Güvenlik', 'Yönetici şifresi başarıyla güncellendi.');
+    logActivity('Güvenlik', `${userToUpdate} kullanıcısı şifresini başarıyla güncelledi.`);
   };
 
   const handleLogout = () => {
     sessionStorage.removeItem('socialart_is_authenticated');
+    sessionStorage.removeItem('socialart_auth_user');
     setIsAuthenticated(false);
+    setAuthUser(null);
   };
 
   // MUTATOR 1: Record client payment (Gelir) + Auto cash journal entry + Auto tax entry
@@ -1191,7 +1212,15 @@ export default function App() {
   };
 
   if (!isAuthenticated) {
-    return <LoginLockScreen currentPassword={adminPassword} onLoginSuccess={() => setIsAuthenticated(true)} />;
+    return (
+      <LoginLockScreen 
+        userPasswords={userPasswords} 
+        onLoginSuccess={(userObj) => {
+          setAuthUser(userObj);
+          setIsAuthenticated(true);
+        }} 
+      />
+    );
   }
 
   return (
@@ -1202,11 +1231,11 @@ export default function App() {
           <div className="logo-icon">S</div>
           <div>
             <div className="logo-text">SocialArt</div>
-            <div className="logo-subtitle">Finance</div>
+            <div className="logo-subtitle">FINANCE</div>
           </div>
         </div>
 
-        <nav className="nav-links">
+        <nav className="nav-menu">
           <li className={`nav-item ${activeTab === 'dashboard' ? 'active' : ''}`}>
             <button onClick={() => setActiveTab('dashboard')}>
               <LayoutDashboard size={16} />
@@ -1219,8 +1248,8 @@ export default function App() {
               <span>2. Müşteri Cari</span>
             </button>
           </li>
-          <li className={`nav-item ${activeTab === 'income' ? 'active' : ''}`}>
-            <button onClick={() => setActiveTab('income')}>
+          <li className={`nav-item ${activeTab === 'revenues' ? 'active' : ''}`}>
+            <button onClick={() => setActiveTab('revenues')}>
               <DollarSign size={16} />
               <span>3. Gelirler (Kasa G.)</span>
             </button>
@@ -1300,6 +1329,23 @@ export default function App() {
             <p>SocialArt Ajans cari takibi, otomatik prim hesapları ve banka kasa entegrasyonu.</p>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            {/* Logged in User Badge */}
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              background: 'rgba(168, 85, 247, 0.12)',
+              border: '1px solid rgba(168, 85, 247, 0.3)',
+              padding: '0.5rem 0.85rem',
+              borderRadius: '8px',
+              color: '#c084fc',
+              fontSize: '0.82rem',
+              fontWeight: 600
+            }}>
+              <Users size={15} />
+              <span>{authUser?.displayName || authUser?.username || 'Yönetici'}</span>
+            </div>
+
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
               <Calendar size={16} className="text-secondary" />
               <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
@@ -1496,7 +1542,8 @@ export default function App() {
           {showChangePasswordModal && (
             <ChangePasswordModal 
               onClose={() => setShowChangePasswordModal(false)}
-              currentPassword={adminPassword}
+              authUser={authUser}
+              userPasswords={userPasswords}
               onUpdatePassword={handleUpdateAdminPassword}
             />
           )}

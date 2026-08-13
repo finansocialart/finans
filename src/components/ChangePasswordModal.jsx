@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { Lock, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff } from 'lucide-react';
+import { Lock, KeyRound, CheckCircle2, AlertCircle, Eye, EyeOff, User } from 'lucide-react';
 
-export default function ChangePasswordModal({ onClose, currentPassword, onUpdatePassword }) {
+export default function ChangePasswordModal({ onClose, authUser, userPasswords = {}, onUpdatePassword }) {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -12,14 +12,18 @@ export default function ChangePasswordModal({ onClose, currentPassword, onUpdate
   const [successMsg, setSuccessMsg] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const activeUsername = authUser?.username || 'ajanscelal26';
+  const activeDisplayName = authUser?.displayName || (activeUsername === 'ajanscelal26' ? 'Celal Bey' : 'Ercan Bey');
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
     setSuccessMsg('');
 
-    const activePassword = currentPassword || localStorage.getItem('socialart_admin_password') || '1234';
+    const storedLocal = localStorage.getItem(`socialart_pass_${activeUsername}`);
+    const validCurrentPass = userPasswords[activeUsername] || storedLocal || '1234';
 
-    if (oldPassword !== activePassword) {
+    if (oldPassword !== validCurrentPass) {
       setErrorMsg('Mevcut şifreniz hatalı. Lütfen kontrol ediniz.');
       return;
     }
@@ -36,8 +40,8 @@ export default function ChangePasswordModal({ onClose, currentPassword, onUpdate
 
     setIsSubmitting(true);
     try {
-      await onUpdatePassword(newPassword);
-      setSuccessMsg('Şifreniz başarıyla değiştirildi! Yeni şifrenizi güvenli bir yerde saklayınız.');
+      await onUpdatePassword(newPassword, activeUsername);
+      setSuccessMsg(`Tebrikler ${activeDisplayName}, şifreniz başarıyla güncellendi!`);
       setTimeout(() => {
         onClose();
       }, 1800);
@@ -57,14 +61,36 @@ export default function ChangePasswordModal({ onClose, currentPassword, onUpdate
               <Lock size={20} />
             </div>
             <div>
-              <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Yönetici Şifresini Değiştir</h2>
+              <h2 style={{ fontSize: '1.2rem', margin: 0 }}>Şifre Değiştir</h2>
               <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Panel erişim şifrenizi güncelleyin</span>
             </div>
           </div>
           <button className="modal-close" onClick={onClose}>×</button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ marginTop: '1rem' }}>
+        {/* User Identity Info Badge */}
+        <div style={{
+          background: 'rgba(255, 255, 255, 0.03)',
+          border: '1px solid var(--border-light)',
+          borderRadius: '12px',
+          padding: '0.75rem 1rem',
+          margin: '1rem 0 0.5rem',
+          display: 'flex',
+          alignItems: 'center',
+          gap: '10px'
+        }}>
+          <div style={{ background: 'rgba(168, 85, 247, 0.2)', color: '#c084fc', padding: '6px', borderRadius: '8px' }}>
+            <User size={18} />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Aktif Oturum Sahibi</div>
+            <div style={{ fontWeight: 700, fontSize: '0.92rem', color: '#fff' }}>
+              {activeDisplayName} <span style={{ fontSize: '0.78rem', color: '#818cf8', fontWeight: 500 }}>({activeUsername})</span>
+            </div>
+          </div>
+        </div>
+
+        <form onSubmit={handleSubmit} style={{ marginTop: '0.5rem' }}>
           {errorMsg && (
             <div style={{
               background: 'rgba(239, 68, 68, 0.1)',
@@ -102,7 +128,7 @@ export default function ChangePasswordModal({ onClose, currentPassword, onUpdate
           )}
 
           <div className="form-group">
-            <label className="form-label">Mevcut Şifre</label>
+            <label className="form-label">Mevcut Şifreniz</label>
             <div style={{ position: 'relative' }}>
               <input 
                 type={showOld ? "text" : "password"} 
@@ -124,7 +150,7 @@ export default function ChangePasswordModal({ onClose, currentPassword, onUpdate
           </div>
 
           <div className="form-group">
-            <label className="form-label">Yeni Şifre</label>
+            <label className="form-label">Yeni Şifreniz</label>
             <div style={{ position: 'relative' }}>
               <input 
                 type={showNew ? "text" : "password"} 
@@ -146,7 +172,7 @@ export default function ChangePasswordModal({ onClose, currentPassword, onUpdate
           </div>
 
           <div className="form-group">
-            <label className="form-label">Yeni Şifre (Tekrar)</label>
+            <label className="form-label">Yeni Şifreniz (Tekrar)</label>
             <input 
               type={showNew ? "text" : "password"} 
               required
