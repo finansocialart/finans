@@ -140,7 +140,7 @@ export default function LoginLockScreen({ onLoginSuccess, userPasswords = {} }) 
                 type="text" 
                 required
                 autoFocus
-                placeholder="Örn: ajanscelal26" 
+                placeholder="Kullanıcı adınızı giriniz..." 
                 value={usernameInput}
                 onChange={(e) => setUsernameInput(e.target.value)}
                 style={{
