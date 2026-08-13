@@ -11,6 +11,8 @@ import ActivityLogView from './components/ActivityLogView';
 import ProductionProjectsView from './components/ProductionProjectsView';
 import RecurringExpensesView from './components/RecurringExpensesView';
 import FinancialGrowthView from './components/FinancialGrowthView';
+import LoginLockScreen from './components/LoginLockScreen';
+import ChangePasswordModal from './components/ChangePasswordModal';
 
 import { 
   DollarSign, 
@@ -27,7 +29,10 @@ import {
   Activity,
   Film,
   RefreshCcw,
-  BarChart2
+  BarChart2,
+  Lock,
+  LogOut,
+  KeyRound
 } from 'lucide-react';
 
 class ErrorBoundary extends React.Component {
@@ -91,6 +96,11 @@ export default function App() {
   const [taxes, setTaxes] = useState([]);
   const [creditCards, setCreditCards] = useState([]);
   const [cashJournal, setCashJournal] = useState([]);
+
+  // Auth & Security States
+  const [isAuthenticated, setIsAuthenticated] = useState(() => sessionStorage.getItem('socialart_is_authenticated') === 'true');
+  const [adminPassword, setAdminPassword] = useState(() => localStorage.getItem('socialart_admin_password') || '1234');
+  const [showChangePasswordModal, setShowChangePasswordModal] = useState(false);
 
   // UI States
   const [isLoading, setIsLoading] = useState(true);
@@ -164,6 +174,19 @@ export default function App() {
       if (journalError) throw journalError;
       setCashJournal(journalData || []);
 
+      // 9. Fetch app settings (admin_password)
+      try {
+        const { data: settingsData } = await supabase
+          .from('app_settings')
+          .select('*')
+          .eq('setting_key', 'admin_password')
+          .maybeSingle();
+        if (settingsData && settingsData.setting_value) {
+          setAdminPassword(settingsData.setting_value);
+          localStorage.setItem('socialart_admin_password', settingsData.setting_value);
+        }
+      } catch (e) {}
+
     } catch (err) {
       console.error("Error loading data from Supabase:", err);
       setError(err.message || "Veritabanına bağlanırken bir hata oluştu.");
@@ -205,6 +228,29 @@ export default function App() {
     } catch (e) {
       console.error("Activity log error:", e);
     }
+  };
+
+  // Auth & Password Mutators
+  const handleUpdateAdminPassword = async (newPassword) => {
+    setAdminPassword(newPassword);
+    localStorage.setItem('socialart_admin_password', newPassword);
+
+    try {
+      await supabase.from('app_settings').upsert({
+        setting_key: 'admin_password',
+        setting_value: newPassword,
+        updated_at: new Date().toISOString()
+      }, { onConflict: 'setting_key' });
+    } catch (e) {
+      console.error("Supabase setting update error:", e);
+    }
+
+    logActivity('Güvenlik', 'Yönetici şifresi başarıyla güncellendi.');
+  };
+
+  const handleLogout = () => {
+    sessionStorage.removeItem('socialart_is_authenticated');
+    setIsAuthenticated(false);
   };
 
   // MUTATOR 1: Record client payment (Gelir) + Auto cash journal entry + Auto tax entry
@@ -1144,6 +1190,10 @@ export default function App() {
     return options;
   };
 
+  if (!isAuthenticated) {
+    return <LoginLockScreen currentPassword={adminPassword} onLoginSuccess={() => setIsAuthenticated(true)} />;
+  }
+
   return (
     <div className="app-container">
       {/* Sidebar Navigation (8 Pages) */}
@@ -1249,11 +1299,57 @@ export default function App() {
             <h1>Ön Muhasebe Yönetim Paneli</h1>
             <p>SocialArt Ajans cari takibi, otomatik prim hesapları ve banka kasa entegrasyonu.</p>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-            <Calendar size={16} className="text-secondary" />
-            <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
-              Dönem: {getPeriodOptions().find(o => o.value === selectedPeriod)?.label || selectedPeriod}
-            </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', background: 'rgba(255,255,255,0.02)', padding: '0.5rem 1rem', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
+              <Calendar size={16} className="text-secondary" />
+              <span style={{ fontSize: '0.85rem', fontWeight: 600 }}>
+                Dönem: {getPeriodOptions().find(o => o.value === selectedPeriod)?.label || selectedPeriod}
+              </span>
+            </div>
+
+            <button 
+              onClick={() => setShowChangePasswordModal(true)}
+              style={{
+                background: 'rgba(99, 102, 241, 0.12)',
+                border: '1px solid rgba(99, 102, 241, 0.3)',
+                color: '#818cf8',
+                padding: '0.5rem 0.85rem',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.2s ease'
+              }}
+              title="Şifrenizi Değiştirin"
+            >
+              <KeyRound size={15} />
+              <span>Şifre Değiştir</span>
+            </button>
+
+            <button 
+              onClick={handleLogout}
+              style={{
+                background: 'rgba(239, 68, 68, 0.1)',
+                border: '1px solid rgba(239, 68, 68, 0.25)',
+                color: '#f87171',
+                padding: '0.5rem 0.85rem',
+                borderRadius: '8px',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '6px',
+                transition: 'all 0.2s ease'
+              }}
+              title="Güvenli Çıkış Yap"
+            >
+              <LogOut size={15} />
+              <span>Çıkış Yap</span>
+            </button>
           </div>
         </div>
 
@@ -1394,6 +1490,14 @@ export default function App() {
               staffPayments={staffPayments}
               taxes={taxes}
               period={selectedPeriod}
+            />
+          )}
+
+          {showChangePasswordModal && (
+            <ChangePasswordModal 
+              onClose={() => setShowChangePasswordModal(false)}
+              currentPassword={adminPassword}
+              onUpdatePassword={handleUpdateAdminPassword}
             />
           )}
         </ErrorBoundary>
